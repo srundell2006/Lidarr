@@ -40,7 +40,7 @@ COPY --from=ui-build /src/_output/UI ./UI
 # outside ASCII with '?' before the path ever reaches .NET / TagLib.
 # apt-get upgrade applies Debian security updates published after the aspnet base image was built.
 # Bump OS_REFRESH to rebuild this layer when the base image itself has not changed.
-ARG OS_REFRESH=2026-12-15
+ARG OS_REFRESH=2026-12-22
 RUN apt-get update && \
     DEBIAN_FRONTEND=noninteractive apt-get -y upgrade && \
     apt-get install -y --no-install-recommends locales && \
