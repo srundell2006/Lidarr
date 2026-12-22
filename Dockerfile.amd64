@@ -29,8 +29,30 @@ RUN dotnet publish src/NzbDrone.Console/Lidarr.Console.csproj \
         -p:NoWarn=NU1902%3BCS1591 \
         -p:TreatWarningsAsErrors=false
 
-# Stage 3: Runtime
-FROM --platform=linux/amd64 mcr.microsoft.com/dotnet/aspnet:8.0
+# Stage 3: .NET runtime download
+# Microsoft publishes no Debian 13 (trixie) aspnet:8.0 image; its default 8.0 image is Debian 12, whose
+# OpenSSL 3.0 has no post-quantum key exchange. So the runtime stage is debian:trixie-slim (OpenSSL 3.5,
+# ML-KEM) with the ASP.NET Core runtime from Microsoft's tarball, SHA-512 pinned. To update .NET, change
+# the version and the hash (from builds.dotnet.microsoft.com/dotnet/release-metadata/8.0/releases.json).
+FROM --platform=linux/amd64 debian:trixie-slim AS dotnet-rt
+ARG ASPNET_VERSION=8.0.34
+ARG ASPNET_SHA512=ecf5b14d8a7ec32a3662f131e74c40f9003534e98b24c682c07c0d68f653d08fb1d67c9b3497efdd3d2790179cbeda9fc80b1f88736964411719d94feada9533
+RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates && \
+    curl -fsSL -o /rt.tgz "https://builds.dotnet.microsoft.com/dotnet/aspnetcore/Runtime/${ASPNET_VERSION}/aspnetcore-runtime-${ASPNET_VERSION}-linux-x64.tar.gz" && \
+    echo "${ASPNET_SHA512}  /rt.tgz" | sha512sum -c - && \
+    mkdir -p /dotnet && tar -xzf /rt.tgz -C /dotnet
+
+# Stage 4: Runtime (the same packages as Microsoft's runtime-deps image, Debian 13 names)
+FROM --platform=linux/amd64 debian:trixie-slim
+ENV DOTNET_RUNNING_IN_CONTAINER=true \
+    DOTNET_ROOT=/usr/share/dotnet
+RUN apt-get update && \
+    apt-get -y upgrade && \
+    apt-get install -y --no-install-recommends \
+        ca-certificates libc6 libgcc-s1 libicu76 libssl3t64 libstdc++6 tzdata zlib1g && \
+    rm -rf /var/lib/apt/lists/*
+COPY --from=dotnet-rt /dotnet /usr/share/dotnet
+RUN ln -s /usr/share/dotnet/dotnet /usr/bin/dotnet && dotnet --list-runtimes
 WORKDIR /app
 COPY --from=backend-build /app ./
 COPY --from=ui-build /src/_output/UI ./UI
